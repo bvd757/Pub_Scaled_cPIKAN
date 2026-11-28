@@ -20,6 +20,10 @@ def render(out):
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
     d=json.loads((out/'period_report.json').read_text())
+    elapsed=max(0.,d.get('stopped_unix',time.time())-d.get('started_unix',time.time()))
+    hours, remainder=divmod(int(elapsed),3600)
+    minutes, seconds=divmod(remainder,60)
+    (out/'dashboard.html').write_text(f'<html><head><meta http-equiv="refresh" content="10"></head><body><h2>Hessian period tuning</h2><p>Time since first start (including pauses): {hours:02}:{minutes:02}:{seconds:02} | Status: {d["status"]}</p><img width="100%" src="curve.png?t={time.time()}"></body></html>')
     fig,axes=plt.subplots(1,2,figsize=(12,4))
     names=list(d['configs'])
     for r in d['runs']:
@@ -69,6 +73,8 @@ def main():
         if path.exists():p.error('Report exists; use --resume or a new --out')
         d=dict(protocol=spec,configs=configs,candidate=c,status='running',runs=[],timing='Synchronized optimization only; metrics/checkpoints excluded; crossing step discarded')
         save(a.out/'tuning_source.json',source)
+    d.setdefault('started_unix',time.time())
+    d.pop('stopped_unix',None)
     d['status']='running';save(path,d)
     (a.out/'dashboard.html').write_text('<html><head><meta http-equiv="refresh" content="10"></head><body><h2>Hessian period tuning</h2><img id="plot" width="100%"><script>document.getElementById("plot").src="curve.png?t="+Date.now()</script></body></html>')
     proc=subprocess.Popen([sys.executable,__file__,'--watch','--out',str(a.out)])
@@ -126,6 +132,7 @@ def main():
     except KeyboardInterrupt:d['status']='paused'
     except Exception as exc:d.update(status='error',error=str(exc));raise
     finally:
+        d['stopped_unix']=time.time()
         save(path,d);proc.terminate();proc.wait();render(a.out)
 
 if __name__=='__main__':main()
