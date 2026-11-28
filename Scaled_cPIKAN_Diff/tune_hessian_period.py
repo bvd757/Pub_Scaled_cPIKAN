@@ -39,6 +39,7 @@ def render(out):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--report',type=Path)
+    p.add_argument('--config-file',type=Path,help='Explicit named LazyCubicConfig dictionaries')
     p.add_argument('--out',type=Path,default=Path('runs/hessian_period_tuning'))
     p.add_argument('--seconds',type=float,default=900)
     p.add_argument('--seeds',type=int,nargs='+',default=[0,1,2])
@@ -59,6 +60,10 @@ def main():
     configs={}
     for name,m,initial in [('baseline',old_m,s['initial'])]+[(f'm{m}_k10',m,10) for m in [1,2,5,10]]:
         configs[name]=asdict(LazyCubicConfig(hessian_period=m,L0=c['L0']*old_m/m,L1=c['L1']*old_m/m,alpha=c['alpha'],cubic_iters=initial,cubic_iters_max=60,subproblem_rtol=s['rtol']))
+    if a.config_file:
+        configs=json.loads(a.config_file.read_text())
+        if not configs:p.error('Empty configurations')
+        for cfg in configs.values():LazyCubicConfig(**cfg)
     spec=dict(configs=configs,seeds=a.seeds,budget_seconds=a.seconds,smoke=a.smoke,device=a.device,torch=str(torch.__version__),source_sha256={n:hashlib.sha256((Path(__file__).parent/n).read_bytes()).hexdigest() for n in ['tune_hessian_period.py','diffusion_objective.py','lazy_newton.py','compare_time.py']})
     a.out.mkdir(parents=True,exist_ok=True)
     import fcntl
