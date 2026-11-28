@@ -16,21 +16,21 @@ the image automatically.
 
 ## Run on the WSL2 training machine
 
-Clone the project fork after the Adam setup has been pushed to it:
+Clone the project fork:
 
 ```bash
 mkdir -p ~/my_documents && cd ~/my_documents
 git clone https://github.com/bvd757/Pub_Scaled_cPIKAN.git
 ```
 
-Use the existing pinned environment. The authors' model imports SciPy;
-install only SciPy after `uv sync`. `--no-deps` leaves PyTorch and NumPy alone.
+The runner needs PyTorch, NumPy, and Matplotlib. They are already declared
+in the pinned `l0l1-hessian-fresh` environment on the training machine. Its
+`Main.py` uses SciPy, but this runner does not import `Main.py` or SciPy.
+No `uv sync`, GPT extra, or new package installation is needed if that
+environment is already present. You can check it without changing anything:
 
 ```bash
-cd ~/l0l1-hessian-fresh
-uv sync --frozen --extra gpt
-uv pip install --python .venv/bin/python --no-deps scipy==1.16.3
-.venv/bin/python -c 'import torch, scipy; print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name())'
+~/l0l1-hessian-fresh/.venv/bin/python -c 'import torch, numpy, matplotlib; print(torch.__version__, torch.version.cuda, torch.cuda.get_device_name())'
 ```
 
 Run the `M=6` case:
