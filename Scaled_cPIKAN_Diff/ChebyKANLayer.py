@@ -71,7 +71,7 @@ class ChebyKANLayer_2(nn.Module):
         x = torch.tanh(x)
 
         # Initialize Chebyshev polynomial tensor: shape (batch_size, input_dim, degree + 1)
-        cheby = torch.ones(x.shape[0], self.inputdim, self.degree + 1, device=x.device, dtype=torch.float32)
+        cheby = torch.ones(x.shape[0], self.inputdim, self.degree + 1, device=x.device, dtype=x.dtype)
         
         # Set first-degree Chebyshev polynomials: T_1(x) = x
         if self.degree > 0:
