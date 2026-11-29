@@ -1,0 +1,46 @@
+{
+  "leader1": {
+    "hessian_period": 5,
+    "L0": 9.30081664755406,
+    "L1": 0.1407022678502774,
+    "fixed_L": null,
+    "cubic_iters": 20,
+    "cubic_iters_max": 60,
+    "subproblem_rtol": 0.01,
+    "grad_tol": 1e-06,
+    "alpha": 1.0
+  },
+  "leader2": {
+    "hessian_period": 5,
+    "L0": 9.30081664755406,
+    "L1": 1.407022678502774,
+    "fixed_L": null,
+    "cubic_iters": 20,
+    "cubic_iters_max": 60,
+    "subproblem_rtol": 0.01,
+    "grad_tol": 1e-06,
+    "alpha": 1.0
+  },
+  "leader3": {
+    "hessian_period": 5,
+    "L0": 9.30081664755406,
+    "L1": 14.07022678502774,
+    "fixed_L": null,
+    "cubic_iters": 20,
+    "cubic_iters_max": 60,
+    "subproblem_rtol": 0.01,
+    "grad_tol": 1e-06,
+    "alpha": 1.0
+  },
+  "g04_control": {
+    "hessian_period": 5,
+    "L0": 0.930081664755406,
+    "L1": 140.7022678502774,
+    "fixed_L": null,
+    "cubic_iters": 20,
+    "cubic_iters_max": 60,
+    "subproblem_rtol": 0.01,
+    "grad_tol": 1e-06,
+    "alpha": 1.0
+  }
+}
