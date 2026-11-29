@@ -23,10 +23,20 @@ def render(out):
     elapsed=max(0.,d.get('stopped_unix',time.time())-d.get('started_unix',time.time()))
     hours, remainder=divmod(int(elapsed),3600)
     minutes, seconds=divmod(remainder,60)
-    (out/'dashboard.html').write_text(f'<html><head><meta http-equiv="refresh" content="10"></head><body><h2>Hessian period tuning</h2><p>Time since first start (including pauses): {hours:02}:{minutes:02}:{seconds:02} | Status: {d["status"]}</p><img width="100%" src="curve.png?t={time.time()}"></body></html>')
+    table='<table border="1"><tr><th>Configuration</th><th>L0</th><th>L1</th><th>Status</th><th>Seconds</th><th>Loss</th><th>L2</th></tr>'
+    for r in d['runs']:
+        if not r['history']:continue
+        cfg=d['configs'][r['name']];last=r['history'][-1]
+        table+=f'<tr><td>{r["name"]}</td><td>{cfg["L0"]:.5g}</td><td>{cfg["L1"]:.5g}</td><td>{r["status"]}</td><td>{last["seconds"]:.1f}</td><td>{last["loss"]:.5g}</td><td>{last["relative_l2"]:.5g}</td></tr>'
+    table+='</table>'
+    (out/'dashboard.html').write_text(f'<html><head><meta http-equiv="refresh" content="10"></head><body><h2>Hessian period tuning</h2><p>Time since first start (including pauses): {hours:02}:{minutes:02}:{seconds:02} | Status: {d["status"]}</p><img width="100%" src="curve.png?t={time.time()}"><p>Plots show best 8 recorded losses plus active runs when more than 12 runs exist; budgets may differ. All runs below.</p>{table}</body></html>')
     fig,axes=plt.subplots(1,2,figsize=(12,4))
     names=list(d['configs'])
-    for r in d['runs']:
+    visible=d['runs']
+    if len(visible)>12:
+        visible=sorted([r for r in visible if r['history']],key=lambda r:r['history'][-1]['loss'])[:8]
+        visible += [r for r in d['runs'] if r['status']=='running' and r not in visible]
+    for r in visible:
         for ax,key in zip(axes,['loss','relative_l2']):
             ax.semilogy([x['seconds'] for x in r['history']], [x[key] for x in r['history']],color=f'C{names.index(r["name"])}',alpha=.7,label=f'{r["name"]}, seed {r["seed"]}')
             ax.set(xlabel='Optimization seconds',ylabel=key);ax.grid(alpha=.2)
