@@ -1,0 +1,33 @@
+{
+  "status": "completed",
+  "best_adaptive": {
+    "id": "refine_07",
+    "kind": "adaptive",
+    "C": 316.22776601683796,
+    "r": 0.029411764705882356,
+    "alpha": 1.0,
+    "L0": 9.30081664755406,
+    "L1": 14.070226785027739
+  },
+  "winner": {
+    "id": "refine_07",
+    "kind": "adaptive",
+    "C": 316.22776601683796,
+    "r": 0.029411764705882356,
+    "alpha": 1.0,
+    "L0": 9.30081664755406,
+    "L1": 14.070226785027739
+  },
+  "protocol": {
+    "problem_M": 6,
+    "dtype": "float32",
+    "smoke": false,
+    "hessian_period": 5,
+    "solver": {
+      "initial": 20,
+      "maximum": 60,
+      "rtol": 0.01
+    }
+  },
+  "provenance": "Metadata extracted from the completed original tuning report supplied by the user. Histories and checkpoints are not included. Long comparison coefficients are defined in long_newton_configs.json."
+}
