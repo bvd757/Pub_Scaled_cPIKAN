@@ -30,9 +30,10 @@ def plot(out):
     d=json.loads((out/'campaign_report.json').read_text())
     phase=d.get('phase','starting');runs=[r for r in d['runs'].values() if r['phase']==phase]
     fig,axs=plt.subplots(1,2,figsize=(13,4))
+    if phase=='comparison':runs=runs+d.get('historical_newton',{}).get('runs',[])
     for r in runs:
         for ax,key in zip(axs,['loss','relative_l2']):
-            ax.semilogy([x['seconds'] for x in r['history']],[x[key] for x in r['history']],label=f"{r['name']} s{r['seed']}");ax.set(xlabel='Optimization seconds',ylabel=key);ax.grid(alpha=.2)
+            ax.semilogy([x['seconds'] for x in r['history']],[x[key] for x in r['history']],linestyle='--' if r.get('historical') else '-',label=f"{r['name']} s{r['seed']}");ax.set(xlabel='Optimization seconds',ylabel=key);ax.grid(alpha=.2)
             if r['status']=='failed' and r['history']:
                 ax.plot(r['history'][-1]['seconds'],r['history'][-1][key],'rx',markersize=9)
     if runs:axs[0].legend(fontsize=6,ncol=2)
@@ -40,13 +41,15 @@ def plot(out):
     elapsed=(d.get('ended_unix') or time.time())-d['started_unix'];h,rem=divmod(int(elapsed),3600);m,s=divmod(rem,60)
     rows=''.join(f"<tr><td>{r['phase']}/{r['name']}</td><td>{r['seed']}</td><td>{r['status']}</td><td>{r['history'][-1]['step'] if r['history'] else 0}</td><td>{r['history'][-1]['loss'] if r['history'] else ''}</td><td>{r['history'][-1]['relative_l2'] if r['history'] else ''}</td></tr>" for r in d['runs'].values())
     budget=d.get('comparison_budget', d['protocol']['compare_seconds'])
-    html=f'<html><head><meta http-equiv="refresh" content="10"></head><body><h2>Adam LR + Newton: {phase}</h2><p>{d["status"]} | elapsed {h:02}:{m:02}:{s:02} | equal time per final run: {budget} s</p><img width="100%" src="curve.png?t={time.time()}"><table border="1"><tr><th>Run</th><th>Seed</th><th>Status</th><th>Steps</th><th>Loss</th><th>L2</th></tr>{rows}</table></body></html>'
+    historical_note='Dashed: historical Newton (not rerun); curves stop at last observation.' if d.get('historical_newton') else ''
+    html=f'<html><head><meta http-equiv="refresh" content="10"></head><body><h2>Adam LR comparison: {phase}</h2><p>{d["status"]} | elapsed {h:02}:{m:02}:{s:02} | equal time per final run: {budget} s</p><p>{historical_note}</p><img width="100%" src="curve.png?t={time.time()}"><table border="1"><tr><th>Run</th><th>Seed</th><th>Status</th><th>Steps</th><th>Loss</th><th>L2</th></tr>{rows}</table></body></html>'
     tmp=out/'dashboard.tmp';tmp.write_text(html);tmp.replace(out/'dashboard.html')
 
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--out',type=Path,default=Path('runs/adam_lr_comparison'))
+    p.add_argument('--historical-newton',action='store_true',help='Run only Adam; compare with bundled historical Newton seeds 0,1,2')
     p.add_argument('--lr-trials',type=int,default=6)
     p.add_argument('--lr-seconds',type=float,default=450)
     p.add_argument('--compare-seconds',type=float,default=1800)
@@ -66,6 +69,11 @@ def main():
     except BlockingIOError:p.error('Another campaign owns output')
     path=a.out/'campaign_report.json'
     protocol=dict(lr_trials=a.lr_trials,lr_seconds=a.lr_seconds,compare_seconds=a.compare_seconds,optuna=optuna.__version__,smoke=a.smoke,torch=str(torch.__version__),device=device,source_sha256={n:hashlib.sha256((ROOT/n).read_bytes()).hexdigest() for n in ['adam_lr_comparison.py','lazy_newton.py','diffusion_objective.py','compare_time.py']})
+    reference=None
+    if a.historical_newton:
+        reference_path=ROOT/'adam_historical_newton.json'
+        reference=json.loads(reference_path.read_text())
+        protocol['historical_newton_sha256']=hashlib.sha256(reference_path.read_bytes()).hexdigest()
     if a.resume:
         d=json.loads(path.read_text())
         if d['protocol']!=protocol:p.error('Resume source/protocol mismatch')
@@ -79,6 +87,17 @@ def main():
     n_trials=2 if a.smoke else a.lr_trials
     comparison_seeds=[8] if a.smoke else [8,9,10]
     tuning_seeds=[0,1] if a.smoke else [0,1,2]
+    if reference:
+        comparison_seeds=[0] if a.smoke else [0,1,2]
+        tuning_seeds=[3,4] if a.smoke else [3,4,5]
+        d['historical_newton']=reference
+    d['tuning_seeds']=tuning_seeds
+    if reference and not a.smoke:
+        for seed in comparison_seeds:
+            setup=make_setup(seed,False)
+            for old_run in reference['runs']:
+                if old_run['seed']==seed and any(setup[k]!=old_run[k] for k in ['weights_sha256','data_sha256']):
+                    p.error('Historical initialization/data mismatch. Use the original WSL environment; no training was started.')
     fixed={
         'trial_002':asdict(LazyCubicConfig(L0=4.347157550808684,L1=22.797819257545314,alpha=1.2233921445038554)),
         'trial_011':asdict(LazyCubicConfig(L0=.42004168200420927,L1=243.08178149075988,alpha=1.0497147981924668)),
@@ -95,6 +114,10 @@ def main():
         if key in d['runs'] and d['runs'][key]['status'] in ['completed','failed','cutoff']:return
         if time.time()>=cutoff:return
         setup=make_setup(seed,a.smoke);obj=DiffusionObjective(setup,device);opt=None;state=None
+        if reference and phase=='comparison' and not a.smoke:
+            for old_run in reference['runs']:
+                if old_run['seed']==seed and any(setup[k]!=old_run[k] for k in ['weights_sha256','data_sha256']):
+                    raise RuntimeError('Historical initialization/data mismatch; comparison aborted')
         r=dict(name=name,phase=phase,seed=seed,method=method,config=cfg,budget_seconds=budget,max_steps=None,status='running',history=[],weights_sha256=setup['weights_sha256'],data_sha256=setup['data_sha256'],solver_budgets={},hvp_calls=0)
         elapsed=0.;step=0;accepted=0.
         def checkpoint():
@@ -169,14 +192,14 @@ def main():
                 suggestion=study.ask()
             lr=suggestion.suggest_float('lr',1e-4,1e-2,log=True)
             name=f'lr_{suggestion.number:02d}'
-            trial('lr_screen',name,{'lr':lr},0,lr_seconds,deadline,'adam')
-            r=d['runs'][f'lr_screen_{name}_seed0']
+            trial('lr_screen',name,{'lr':lr},tuning_seeds[0],lr_seconds,deadline,'adam')
+            r=d['runs'][f'lr_screen_{name}_seed{tuning_seeds[0]}']
             suggestion.set_user_attr('eligible',r['status']=='completed')
             study.tell(suggestion,r['history'][-1]['loss'] if r['status']=='completed' else 1e30)
         candidates={r['name']:r['config'] for r in d['runs'].values() if r['phase']=='lr_screen'}
         if 'lr_finalists' not in d:
             # Keep original lr=0.001 as a control even if short-run selection rejects it.
-            selected=rank(candidates,['lr_screen'],[0])[:2]
+            selected=rank(candidates,['lr_screen'],[tuning_seeds[0]])[:2]
             d['lr_finalists']=selected+(['lr_00'] if 'lr_00' not in selected else [])
             save(path,d)
         for seed in tuning_seeds[1:]:
@@ -186,7 +209,7 @@ def main():
         if 'selected_lr' not in d:d['selected_lr']=candidates[ranked[0]]['lr']
         d['lr_ranking']=[dict(name=n,lr=candidates[n]['lr'],median_loss=statistics.median(r['history'][-1]['loss'] for r in d['runs'].values() if r['name']==n and r['phase'] in ['lr_screen','lr_confirm'])) for n in ranked]
         d['comparison_budget']=comparison_seconds;d['comparison_seeds']=comparison_seeds;save(path,d)
-        names=['adam','trial_002','trial_011']
+        names=['adam'] if reference else ['adam','trial_002','trial_011']
         for i,seed in enumerate(comparison_seeds):
             for name in names[i:]+names[:i]:
                 cfg={'lr':d['selected_lr']} if name=='adam' else fixed[name]
@@ -196,6 +219,20 @@ def main():
         for name in names:
             rs=[r for r in rows if r['name']==name];eligible=len(rs)==len(comparison_seeds) and all(r['status']=='completed' for r in rs)
             summary[name]=dict(eligible=eligible,successful_runs=sum(r['status']=='completed' for r in rs),expected_runs=len(comparison_seeds),median_loss=statistics.median(r['history'][-1]['loss'] for r in rs) if eligible else None,median_l2=statistics.median(r['history'][-1]['relative_l2'] for r in rs) if eligible else None)
+        if reference:
+            pairs=[]
+            for old in reference['runs']:
+                current=next((r for r in rows if r['seed']==old['seed']),None)
+                if current is None or not current['history']:continue
+                matched=all(current[k]==old[k] for k in ['weights_sha256','data_sha256'])
+                horizon=min(current['history'][-1]['seconds'],old['history'][-1]['seconds'])
+                adam_point=max((p for p in current['history'] if p['seconds']<=horizon),key=lambda p:p['seconds'])
+                newton_point=max((p for p in old['history'] if p['seconds']<=horizon),key=lambda p:p['seconds'])
+                pairs.append(dict(newton=old['name'],seed=old['seed'],initialization_matches=matched,
+                    horizon_seconds=horizon,adam=adam_point,newton_point=newton_point,
+                    newton_status=old['status'],adam_status=current['status'],
+                    note='Last measured points at or before common horizon; no interpolation or extrapolation. Failed Newton is not a full-budget success.'))
+            d['historical_pairs']=pairs
         d['summary']=summary
         d['status']='completed' if all(r['status']=='completed' for r in rows) else 'completed_with_failures'
     except KeyboardInterrupt:d['status']='paused'
