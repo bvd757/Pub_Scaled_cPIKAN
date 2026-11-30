@@ -17,6 +17,9 @@ from lazy_newton import LazyCubicConfig, initial_state, lazy_cubic_step, Subprob
 
 ROOT=Path(__file__).parent
 
+class CampaignDeadline(Exception):
+    pass
+
 def finite_json(value):
     if isinstance(value,float):return value if math.isfinite(value) else None
     if isinstance(value,dict):return {k:finite_json(v) for k,v in value.items()}
@@ -50,6 +53,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--out',type=Path,default=Path('runs/adam_lr_comparison'))
     p.add_argument('--historical-newton',action='store_true',help='Run only Adam; compare with bundled historical Newton seeds 0,1,2')
+    p.add_argument('--wall-seconds',type=float,default=None,help='Wall-time limit per invocation, with graceful checkpoint shutdown')
     p.add_argument('--lr-trials',type=int,default=6)
     p.add_argument('--lr-seconds',type=float,default=450)
     p.add_argument('--compare-seconds',type=float,default=1800)
@@ -58,6 +62,8 @@ def main():
     if a.watch:
         while True:plot(a.out);time.sleep(10)
     if a.lr_trials<2 or a.lr_seconds<=0 or a.compare_seconds<=0:p.error('Need >=2 LR trials and positive budgets')
+    if a.wall_seconds is not None and a.wall_seconds<=0:p.error('Wall-time limit must be positive')
+    invocation_started=time.time()
     if optuna.__version__!='4.6.0':p.error('Requires optuna==4.6.0')
     device='cpu' if a.smoke else 'cuda'
     if not a.smoke and (not torch.cuda.is_available() or str(torch.__version__)!='2.8.0+cu128' or torch.version.cuda!='12.8'):p.error('Requires torch 2.8.0+cu128 CUDA')
@@ -69,6 +75,7 @@ def main():
     except BlockingIOError:p.error('Another campaign owns output')
     path=a.out/'campaign_report.json'
     protocol=dict(lr_trials=a.lr_trials,lr_seconds=a.lr_seconds,compare_seconds=a.compare_seconds,optuna=optuna.__version__,smoke=a.smoke,torch=str(torch.__version__),device=device,source_sha256={n:hashlib.sha256((ROOT/n).read_bytes()).hexdigest() for n in ['adam_lr_comparison.py','lazy_newton.py','diffusion_objective.py','compare_time.py']})
+    if a.wall_seconds is not None:protocol['wall_seconds']=a.wall_seconds
     reference=None
     if a.historical_newton:
         reference_path=ROOT/'adam_historical_newton.json'
@@ -81,7 +88,7 @@ def main():
         if path.exists():p.error('Output exists: --resume or new --out')
         d=dict(status='running',started_unix=time.time(),protocol=protocol,runs={},plans={},selections={},runtime=dict(cuda=torch.version.cuda,cudnn=torch.backends.cudnn.version(),gpu=torch.cuda.get_device_name() if not a.smoke else None,tf32=False,amp=False))
     d['status']='running';d.pop('ended_unix',None);save(path,d)
-    deadline=float('inf')
+    deadline=invocation_started+a.wall_seconds if a.wall_seconds is not None else float('inf')
     lr_seconds=1 if a.smoke else a.lr_seconds
     comparison_seconds=1 if a.smoke else a.compare_seconds
     n_trials=2 if a.smoke else a.lr_trials
@@ -111,8 +118,8 @@ def main():
         if device=='cuda':torch.cuda.synchronize()
     def trial(phase,name,cfg,seed,budget,cutoff,method='newton'):
         key=f'{phase}_{name}_seed{seed}';file=a.out/f'{key}.pt';d['phase']=phase
-        if key in d['runs'] and d['runs'][key]['status'] in ['completed','failed','cutoff']:return
-        if time.time()>=cutoff:return
+        if key in d['runs'] and d['runs'][key]['status'] in ['completed','failed']:return
+        if time.time()>=cutoff:raise CampaignDeadline()
         setup=make_setup(seed,a.smoke);obj=DiffusionObjective(setup,device);opt=None;state=None
         if reference and phase=='comparison' and not a.smoke:
             for old_run in reference['runs']:
@@ -159,6 +166,7 @@ def main():
             if r['history'][-1]['step']!=step:record()
             r.update(status='cutoff' if time.time()>=cutoff and elapsed<budget and not converged else 'completed',steps=step,optimization_seconds=elapsed,endpoint_seconds=accepted)
             checkpoint()
+            if r['status']=='cutoff':raise CampaignDeadline()
         except (SubproblemFailed,FloatingPointError,ValueError,torch.linalg.LinAlgError) as exc:
             if state is not None and method=='newton':w=state['w'];step=state['step']
             if r['history'] and r['history'][-1]['step']!=step:
@@ -235,6 +243,7 @@ def main():
             d['historical_pairs']=pairs
         d['summary']=summary
         d['status']='completed' if all(r['status']=='completed' for r in rows) else 'completed_with_failures'
+    except CampaignDeadline:d['status']='time_limit'
     except KeyboardInterrupt:d['status']='paused'
     except Exception as exc:d.update(status='error',error=str(exc));raise
     finally:

@@ -56,3 +56,26 @@ explorer.exe "$(wslpath -w "$WIN_DOWNLOADS")"
 ```
 
 Send `adam_lr_history_report.json`. No need to send the Newton report again.
+
+## Short campaign (under two hours)
+
+```bash
+OMP_NUM_THREADS=1 ~/l0l1-hessian-fresh/.venv/bin/python -u \
+  Scaled_cPIKAN_Diff/adam_lr_comparison.py --historical-newton \
+  --lr-trials 4 --lr-seconds 180 --compare-seconds 900 \
+  --wall-seconds 6900 --out runs/adam_lr_history_short
+```
+
+Four LR candidates, confirmation on the same three tuning seeds, then Adam on
+three comparison seeds for 900 seconds each. Total optimization budget is
+69–75 minutes. Expected wall time is around 90–115 minutes. At 115 minutes the
+campaign stops scheduling work and checkpoints at the next step boundary,
+leaving five minutes for shutdown within the requested two-hour window.
+This is a graceful limit, not a process-killing watchdog: a hung CUDA call cannot
+be interrupted by it. An unfinished campaign is marked `time_limit`; incomplete
+runs are not counted as completed. `--resume` gives another wall-time allowance
+per invocation and resumes a cut-off run. No Newton runs are scheduled.
+
+Use the dashboard and report-copy commands above with directory
+`runs/adam_lr_history_short` and destination `adam_lr_history_short_report.json`.
+The shorter LR selection is preliminary and does not establish long-run quality.
