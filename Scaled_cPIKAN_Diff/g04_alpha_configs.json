@@ -1,0 +1,46 @@
+{
+  "alpha_1.00": {
+    "hessian_period": 5,
+    "L0": 0.930081664755406,
+    "L1": 140.7022678502774,
+    "fixed_L": null,
+    "cubic_iters": 20,
+    "cubic_iters_max": 60,
+    "subproblem_rtol": 0.01,
+    "grad_tol": 1e-06,
+    "alpha": 1.0
+  },
+  "alpha_1.05": {
+    "hessian_period": 5,
+    "L0": 0.930081664755406,
+    "L1": 140.7022678502774,
+    "fixed_L": null,
+    "cubic_iters": 20,
+    "cubic_iters_max": 60,
+    "subproblem_rtol": 0.01,
+    "grad_tol": 1e-06,
+    "alpha": 1.05
+  },
+  "alpha_1.10": {
+    "hessian_period": 5,
+    "L0": 0.930081664755406,
+    "L1": 140.7022678502774,
+    "fixed_L": null,
+    "cubic_iters": 20,
+    "cubic_iters_max": 60,
+    "subproblem_rtol": 0.01,
+    "grad_tol": 1e-06,
+    "alpha": 1.1
+  },
+  "alpha_1.20": {
+    "hessian_period": 5,
+    "L0": 0.930081664755406,
+    "L1": 140.7022678502774,
+    "fixed_L": null,
+    "cubic_iters": 20,
+    "cubic_iters_max": 60,
+    "subproblem_rtol": 0.01,
+    "grad_tol": 1e-06,
+    "alpha": 1.2
+  }
+}
